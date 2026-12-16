@@ -9,16 +9,28 @@ on:
 permissions:
   contents: read
   pull-requests: read
+concurrency:
+  group: homework-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
 jobs:
   review:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/heads/main
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
-      - run: node review/submit.mjs
+      - id: prepare
+        run: node review/submit.mjs
         env:
+          AUTO_REVIEW: '1'
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr }}
+      - name: Review evidence
+        if: steps.prepare.outputs.ready == 'true'
+        timeout-minutes: 16
+        run: bash review/model.sh
+      - if: inputs.pr == '0'
+        run: cat "$RUNNER_TEMP/scores.json"

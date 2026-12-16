@@ -1,4 +1,6 @@
-import {readFileSync, appendFileSync} from 'node:fs'
+import {readFileSync, appendFileSync, writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {prepare,hash} from './automatic.mjs'
 import {execFileSync} from 'node:child_process'
 import {validate,rules} from './validate.mjs'
 const {GITHUB_TOKEN:token,GITHUB_STEP_SUMMARY:summary}=process.env
@@ -32,11 +34,20 @@ const assessment=files.find(f=>f.filename==='factory-assessment.md'&&f.status!==
 let data=sample?rules.map(({id})=>'- '+id+(id==='1.2'?' | 2 | admission.test.mjs, test.log':' | 0 |')).join('\n'):''
 if(assessment){
   const blob=await api('git/blobs/'+assessment.sha)
-  if(blob.size>100000||blob.encoding!=='base64')throw Error('factory-assessment.md має бути текстом до 100 КБ')
-  data=Buffer.from(blob.content,'base64').toString('utf8')
+  if(blob.size<=100000&&blob.encoding==='base64')data=Buffer.from(blob.content,'base64').toString('utf8')
 }
 const {errors,fields,ratings}=validate(pr.body||'',data)
+if(assessment&&!data)errors.splice(0,errors.length,'factory-assessment.md має бути непорожнім текстом до 100 КБ.')
 write('## '+(sample?'Навчальна перевірка':'PR #'+pr.number)+' · '+pr.head.sha+'\n')
+if(!local&&process.env.AUTO_REVIEW==='1'){
+  const packet=errors.length?null:prepare(fields,ratings,files)
+  const save=(name,value)=>writeFileSync(join(process.env.RUNNER_TEMP,name+'.json'),JSON.stringify(value))
+  if(packet)save('packet',packet)
+  save('state',{number:pr.number,sha:pr.head.sha,bodyHash:hash(pr.body),errors,
+    scores:packet?.claims.map(c=>c.score),anchors:packet?.patches.map(p=>p.anchor)})
+  appendFileSync(process.env.GITHUB_OUTPUT,'ready='+!errors.length+'\n')
+  process.exit(0)
+}
 if(errors.length){
   write('### Доповніть подання\n'+errors.map(e=>'- '+e).join('\n'))
   for(const message of errors)console.error('::error::'+message)
