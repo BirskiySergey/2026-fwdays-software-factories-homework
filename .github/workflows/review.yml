@@ -1,5 +1,8 @@
-name: Recheck submission
+name: Check submission
 on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       pr:
@@ -8,7 +11,7 @@ on:
         type: string
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: write
 concurrency:
   group: homework-${{ github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: true
@@ -32,5 +35,8 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         timeout-minutes: 16
         run: bash review/model.sh
-      - if: inputs.pr == '0'
-        run: cat "$RUNNER_TEMP/scores.json"
+      - name: Publish feedback
+        if: "!cancelled() && steps.prepare.outcome == 'success'"
+        run: node review/post.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
