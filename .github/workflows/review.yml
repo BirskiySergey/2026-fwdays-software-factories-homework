@@ -1,4 +1,4 @@
-name: Review homework
+name: Recheck submission
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
   pull-requests: read
-  models: read
 jobs:
   review:
     runs-on: ubuntu-latest
@@ -17,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ 'refs/heads/main' }}
+          ref: refs/heads/main
           persist-credentials: false
       - run: node review/submit.mjs
         env:
